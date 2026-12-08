@@ -46,7 +46,7 @@ una, y lleves el seguimiento de tus postulaciones sin trabajo manual.
 
 ## 4. Alcance
 
-**Incluye:** búsqueda en cuatro portales, filtro por antigüedad, salario, cargo y zona, calificación
+**Incluye:** búsqueda en cuatro portales, filtro por antigüedad, salario (debe indicarse y superar el mínimo), cargo y zona, calificación
 con IA, HV adaptada en Google Docs y PDF, avisos y resumen diario por Telegram, botones para registrar
 tus postulaciones y métricas semanales.
 
