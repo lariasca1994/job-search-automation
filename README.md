@@ -37,7 +37,7 @@ Sistema self-hosted que automatiza la búsqueda de empleo de punta a punta: scra
 ### Qué hace
 
 - **Recolecta** ofertas nuevas de cuatro portales de empleo, buscando por los perfiles y keywords que definas en el `.env` (`PERFILES_BUSQUEDA`).
-- **Filtra** automáticamente por antigüedad (máximo 3 días de publicación), salario (obligatorio y superior al mínimo definido en el `.env`; sin salario o a convenir se descarta), seniority, rubro y zona antes de gastar IA.
+- **Filtra** automáticamente por antigüedad (máximo 3 días de publicación), salario (mínimo definido en el `.env`, o no especificado/a convenir), seniority, rubro y zona antes de gastar IA.
 - **Evalúa con IA (Gemini)** cada oferta nueva contra tu HV, por lotes de 8 ofertas por llamada, y **guarda solo las 5 mejores de cada fuente con match ≥ 83%**. Las descartadas se recuerdan 21 días para no volver a evaluarlas.
 - **Guarda** las elegidas en una Google Sheet que funciona como CRM personal.
 - **Genera la HV adaptada** automáticamente para esas ofertas, en **Google Docs y en PDF** (`HV_<Nombre>_<Oferta>`), lista para subir a los portales, que no aceptan Google Docs. Reglas fijas:
@@ -212,10 +212,10 @@ fuente | titulo | empresa | ubicacion | url | keyword_busqueda | fecha_deteccion
    | `ZONA_HORARIA`, `PAIS` | horario local y contexto de país para la IA |
    | `PERFILES_BUSQUEDA` | perfiles y keywords a buscar (JSON) |
    | `ZONA_REGEX`, `EXCLUIR_PUESTO_REGEX`, `EXCLUIR_RUBRO_REGEX` | qué ubicaciones aceptar y qué puestos/rubros descartar |
-   | `SALARIO_MINIMO` | salario mensual que la oferta debe superar; sin salario indicado se descarta (vacío = no filtra por salario) |
+   | `SALARIO_MINIMO` | salario mensual mínimo aceptado (vacío = no filtra por salario) |
    | `COMPUTRABAJO_DOMINIO`, `UBICACION_*` | dominio y ubicación de cada portal |
 
-3. **Criterios fijos**: `umbral_match` (83), `max_ofertas` (5) y `max_candidatos` (30) están en el nodo `Config (perfiles + criterios)` de cada scraper. Se filtran automáticamente publicaciones de más de 3 días y, tras leer la oferta, las que no indican un salario superior a `SALARIO_MINIMO`.
+3. **Criterios fijos**: `umbral_match` (83), `max_ofertas` (5) y `max_candidatos` (30) están en el nodo `Config (perfiles + criterios)` de cada scraper. Se filtran automáticamente publicaciones de más de 3 días y salarios explícitos menores a `SALARIO_MINIMO`.
 
 ### Cómo ejecutarlo
 
