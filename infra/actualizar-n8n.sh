@@ -56,15 +56,18 @@ if [ "${1:-}" = "--cron" ] && [ -n "$corriendo" ] && (( 10#$hora >= 900 && 10#$h
 fi
 
 # 4. Importar y publicar con n8n detenido (un solo proceso sobre la base)
+# Si algo falla con n8n detenido, se vuelve a levantar: nunca queda apagado por una
+# sincronización. Si la imagen nueva no llegó, arranca el contenedor anterior. El registro
+# del fallo se conserva (el cron sobrescribe el suyo).
+trap 'echo "Falló la sincronización (línea $LINENO): se levanta n8n de nuevo" >&2
+      cp /var/log/autoupdate.log /var/log/autoupdate-ultimo-error.log 2>/dev/null || true
+      docker compose up -d || docker start n8n' ERR
+# n8n se detiene ANTES de descargar: con 1 GB de RAM, n8n encendido y la extracción de la
+# imagen (~2 GB) a la vez agotan la memoria y la VM deja de responder.
+docker compose stop n8n
 # docker pull y no "docker compose pull": con el almacén de imágenes de containerd, compose
 # volvía a pedir capas ya guardadas y fallaba con "unexpected commit digest".
 docker pull --quiet "$(docker compose config --images n8n)"
-# Si algo falla con n8n detenido, se vuelve a levantar: nunca queda apagado por una
-# sincronización. El registro del fallo se conserva (el cron sobrescribe el suyo).
-trap 'echo "Falló la sincronización (línea $LINENO): se levanta n8n de nuevo" >&2
-      cp /var/log/autoupdate.log /var/log/autoupdate-ultimo-error.log 2>/dev/null || true
-      docker compose up -d' ERR
-docker compose stop n8n
 # Las variables del bloque se expanden dentro del contenedor, no aquí.
 # shellcheck disable=SC2016
 docker compose run --rm --no-deps -T --entrypoint sh n8n -c '
