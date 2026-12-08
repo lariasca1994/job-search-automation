@@ -56,7 +56,9 @@ if [ "${1:-}" = "--cron" ] && [ -n "$corriendo" ] && (( 10#$hora >= 900 && 10#$h
 fi
 
 # 4. Importar y publicar con n8n detenido (un solo proceso sobre la base)
-docker compose pull --quiet n8n
+# docker pull y no "docker compose pull": con el almacén de imágenes de containerd, compose
+# volvía a pedir capas ya guardadas y fallaba con "unexpected commit digest".
+docker pull --quiet "$(docker compose config --images n8n)"
 # Si algo falla con n8n detenido, se vuelve a levantar: nunca queda apagado por una
 # sincronización. El registro del fallo se conserva (el cron sobrescribe el suyo).
 trap 'echo "Falló la sincronización (línea $LINENO): se levanta n8n de nuevo" >&2
