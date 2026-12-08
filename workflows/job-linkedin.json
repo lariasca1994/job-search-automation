@@ -196,7 +196,10 @@
                     "name": "Google Sheets account"
                 }
             },
-            "notes": "Misma planilla (SHEET_ID) que usan los demas scrapers -> evita duplicados entre portales."
+            "notes": "Misma planilla (SHEET_ID) que usan los demas scrapers -> evita duplicados entre portales.",
+            "retryOnFail": true,
+            "maxTries": 3,
+            "waitBetweenTries": 5000
         },
         {
             "parameters": {
@@ -491,7 +494,7 @@
                     },
                     "response": {
                         "response": {
-                            "neverError": true,
+                            "neverError": false,
                             "fullResponse": false
                         }
                     }
@@ -507,8 +510,9 @@
             ],
             "notes": "Busqueda por keyword. neverError: si el sitio responde error en una keyword, se sigue con las demas (esa keyword aporta 0 ofertas).",
             "retryOnFail": true,
-            "maxTries": 2,
-            "waitBetweenTries": 3000
+            "maxTries": 5,
+            "waitBetweenTries": 5000,
+            "onError": "continueRegularOutput"
         },
         {
             "parameters": {
