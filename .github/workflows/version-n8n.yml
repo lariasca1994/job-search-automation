@@ -1,6 +1,6 @@
-# Cada tarde de domingo a jueves (la VM está apagada) compara la versión de n8n fijada en
+# Cada tarde de domingo a jueves (n8n está apagado) compara la versión de n8n fijada en
 # docker-compose.yml con la estable oficial. Si hay una más nueva, la fija, valida el
-# compose y la sube a main: la VM la aplica sola en su siguiente sincronización.
+# compose y la sube a main: el flujo n8n diario la usa desde su siguiente ejecución.
 # Solo sigue la etiqueta "stable" de n8n (nunca beta). No usa Dependabot porque propondría
 # las versiones beta.
 name: Versión de n8n

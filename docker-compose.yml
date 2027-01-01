@@ -4,19 +4,17 @@ services:
     # recreacion del contenedor podria traer una version con cambios incompatibles.
     image: docker.n8n.io/n8nio/n8n:2.50.19
 
-    # Sin DNS forzados: el contenedor usa el resolvedor del host (en Google Cloud,
-    # el DNS interno). Con DNS publicos forzados hubo fallos intermitentes (EAI_AGAIN).
+    # Sin DNS forzados: el contenedor usa el resolvedor del host. Con DNS publicos forzados hubo fallos intermitentes (EAI_AGAIN).
     container_name: n8n
     restart: unless-stopped
-    # Registros del contenedor acotados: el disco de la VM es pequeno
+    # Registros del contenedor acotados
     logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "3"
     ports:
-      # Solo en localhost: al editor se entra por tunel SSH (ver DESPLIEGUE-GOOGLE-CLOUD.md),
-      # nunca expuesto directo a internet.
+      # Solo en localhost: nunca expuesto directo a internet.
       - "127.0.0.1:5678:5678"
     environment:
       # Zona horaria de los Schedule Trigger (ventana 9:00-12:00 L-V). Sin esto disparan en UTC.
@@ -36,7 +34,7 @@ services:
       # limite por defecto de 5 min por nodo Code se queda corto en dias con
       # muchas ofertas.
       - N8N_RUNNERS_TASK_TIMEOUT=900
-      # En una VM pequena el ejecutor de los nodos Code puede tardar mas de los 30 s por
+      # En una maquina pequena el ejecutor de los nodos Code puede tardar mas de los 30 s por
       # defecto en conectarse al arrancar; con poco margen, los nodos Code fallan.
       - N8N_RUNNERS_GRANT_TOKEN_TTL=120
 
