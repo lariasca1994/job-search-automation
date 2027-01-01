@@ -2,9 +2,8 @@ name: Depuración quincenal
 
 # Cada 15 días (días 1 y 16 de cada mes) borra de GitHub Actions lo que ya no sirve:
 #   - ejecuciones de workflows de más de 15 días (con sus registros);
-#   - cachés sin usar en 15 días.
-# En la VM, la limpieza la hacen infra/actualizar-n8n.sh (imágenes viejas) y n8n
-# (ejecuciones de más de 15 días). Corre con el token del propio repositorio.
+#   - cachés sin usar en 15 días (el estado de n8n se usa a diario, así que nunca llega a 15).
+# n8n borra solo sus ejecuciones de más de 15 días. Corre con el token del propio repositorio.
 on:
   schedule:
     - cron: '0 6 1,16 * *'

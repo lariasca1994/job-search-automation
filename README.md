@@ -91,8 +91,7 @@ La hora local es la de `ZONA_HORARIA` en el `.env`. El servidor trabaja de 8:40 
 │   ├── metricas-semanales.json      # embudo de conversión, viernes
 │   ├── botones-postulacion.json     # botones Apliqué / No apliqué de Telegram → estado en la planilla
 │   └── limpieza-drive-hv.json       # viernes: HV (Doc y PDF) con más de 15 días a la papelera
-├── infra/                   # scripts de actualización del servidor
-├── .github/workflows/       # CI, actualización diaria de n8n y depuración quincenal
+├── .github/workflows/       # n8n diario (de lunes a viernes), CI, versión de n8n y depuración quincenal
 ├── docs/                    # diagrama de arquitectura y badge del horario
 └── README.md
 ```

@@ -42,7 +42,7 @@ jobs:
           "
 
       # Los mismos nodos que NODES_EXCLUDE deja fuera en docker-compose.yml: un workflow
-      # que los use no funcionaria en la VM, asi que se detiene aqui.
+      # que los use no funcionaria en n8n, asi que se detiene aqui.
       - name: Sin nodos excluidos
         run: |
           python -c "
@@ -59,6 +59,3 @@ jobs:
 
       - name: Validar docker-compose.yml
         run: docker compose config --quiet
-
-      - name: Validar scripts de la VM
-        run: shellcheck infra/*.sh

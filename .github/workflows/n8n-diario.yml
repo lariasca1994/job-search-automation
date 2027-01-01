@@ -1,0 +1,206 @@
+name: n8n diario
+
+# Corre n8n de lunes a viernes de 8:40 a 12:00 (hora de Bogotá) dentro de GitHub Actions, con el
+# mismo docker-compose.yml que usaba la VM de Google Cloud (se dejó porque generaba cobros). En esa
+# ventana se disparan solos los horarios de cada workflow (búsquedas, HV, botones, resúmenes).
+#
+# GitHub a veces atrasa o se salta las ejecuciones programadas: hay tres horarios y solo el primero
+# que arranque en el día trabaja; los demás terminan sin hacer nada.
+#
+# Estado entre días (datos internos de cada workflow): va cifrado con AES-256 en la caché de
+# Actions, que no se puede descargar desde fuera del repositorio. Sábados y domingos solo se lee
+# la caché para que GitHub no la borre por falta de uso (la borra a los 7 días sin uso).
+# Si la caché no existe, n8n se arma de cero: credenciales desde N8N_CREDENCIALES y workflows
+# desde workflows/.
+#
+# Secretos: N8N_ENV (.env de producción), N8N_CREDENCIALES (credenciales exportadas de n8n) y
+# N8N_ESTADO_CLAVE. Este repositorio es público: ningún paso imprime registros de n8n ni valores.
+on:
+  schedule:
+    - cron: '40 13 * * 1-5'
+    - cron: '0 14 * * 1-5'
+    - cron: '30 14 * * 1-5'
+    - cron: '0 15 * * 0,6'
+  workflow_dispatch:
+    inputs:
+      minutos:
+        description: 'Prueba: minutos que queda encendido (vacío = hasta las 12:00)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: n8n-diario
+  cancel-in-progress: false
+
+env:
+  ZONA: America/Bogota
+
+jobs:
+  n8n:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    steps:
+      - name: ¿Toca trabajar?
+        id: hoy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then echo "modo=trabajar" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$(TZ="$ZONA" date +%u)" -ge 6 ]; then echo "modo=tocar" >> "$GITHUB_OUTPUT"; exit 0; fi
+          gh run list -R "$GITHUB_REPOSITORY" -w n8n-diario.yml -L 20 \
+            --json databaseId,createdAt,status,conclusion,event > "$RUNNER_TEMP/runs.json"
+          modo=$(python3 - "$RUNNER_TEMP/runs.json" <<'EOF'
+          import json, os, sys
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          z = ZoneInfo(os.environ["ZONA"]); hoy = datetime.now(z).date(); yo = int(os.environ["GITHUB_RUN_ID"])
+          otras = [r for r in json.load(open(sys.argv[1])) if r["databaseId"] != yo and r["event"] == "schedule"
+                   and datetime.fromisoformat(r["createdAt"].replace("Z", "+00:00")).astimezone(z).date() == hoy
+                   and (r["status"] != "completed" or r["conclusion"] == "success")]
+          print("nada" if otras else "trabajar")
+          EOF
+          )
+          echo "modo=$modo" >> "$GITHUB_OUTPUT"
+          [ "$modo" = trabajar ] || echo "::notice::Otra ejecución de hoy ya se encargó."
+
+      - name: Leer el estado guardado
+        id: cache
+        if: steps.hoy.outputs.modo != 'nada'
+        uses: actions/cache/restore@v5
+        with:
+          path: estado.tgz.enc
+          key: n8n-estado-${{ github.run_id }}
+          restore-keys: n8n-estado-
+
+      - name: Descargar repositorio
+        if: steps.hoy.outputs.modo == 'trabajar'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          path: repo
+
+      - name: Preparar n8n
+        id: preparar
+        if: steps.hoy.outputs.modo == 'trabajar'
+        working-directory: repo
+        env:
+          CLAVE: ${{ secrets.N8N_ESTADO_CLAVE }}
+          N8N_ENV: ${{ secrets.N8N_ENV }}
+        run: |
+          set -euo pipefail
+          [ -n "$CLAVE" ] && [ -n "$N8N_ENV" ] || { echo "::error::Faltan los secretos N8N_ENV o N8N_ESTADO_CLAVE"; exit 1; }
+          mkdir -p n8n-data
+          if [ -f ../estado.tgz.enc ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:CLAVE -in ../estado.tgz.enc | tar -xz -C n8n-data
+            echo "Estado de la ejecución anterior restaurado."
+          else
+            echo "::warning::No hay estado guardado: n8n se arma de cero con las credenciales y los workflows."
+          fi
+          sudo chown -R 1000:1000 n8n-data
+          (umask 077; printf '%s\n' "$N8N_ENV" > .env)
+          cat > docker-compose.override.yml <<'EOF'
+          services:
+            n8n:
+              restart: "no"
+              volumes:
+                - ./n8n-data:/home/node/.n8n
+                - ./workflows:/workflows:ro
+          EOF
+          docker compose pull --quiet n8n
+
+      - name: Cargar credenciales (solo si se arma de cero)
+        if: steps.preparar.outcome == 'success' && steps.cache.outputs.cache-matched-key == ''
+        working-directory: repo
+        env:
+          N8N_CREDENCIALES: ${{ secrets.N8N_CREDENCIALES }}
+        run: |
+          set -euo pipefail
+          [ -n "$N8N_CREDENCIALES" ] || { echo "::error::Falta el secreto N8N_CREDENCIALES"; exit 1; }
+          (umask 077; printf '%s' "$N8N_CREDENCIALES" > credenciales.json)
+          sudo chown 1000:1000 credenciales.json
+          docker compose run --rm --no-deps -T -v "$PWD/credenciales.json:/tmp/credenciales.json:ro" \
+            --entrypoint n8n n8n import:credentials --input=/tmp/credenciales.json > /dev/null
+          sudo rm -f credenciales.json
+          echo "Credenciales cargadas."
+
+      - name: Importar y publicar workflows si cambiaron
+        if: steps.preparar.outcome == 'success'
+        working-directory: repo
+        run: |
+          set -euo pipefail
+          anterior=$(sudo cat n8n-data/.ultimo-commit 2>/dev/null || true)
+          if [ -n "$anterior" ] && git cat-file -e "$anterior^{commit}" 2>/dev/null \
+             && git diff --quiet "$anterior" HEAD -- workflows docker-compose.yml; then
+            echo "Sin cambios en workflows ni en docker-compose.yml."
+            exit 0
+          fi
+          echo "Se importan y publican los workflows."
+          # shellcheck disable=SC2016
+          docker compose run --rm --no-deps -T --entrypoint sh n8n -c '
+            set -e
+            n8n import:workflow --separate --input=/workflows > /dev/null
+            for id in $(n8n list:workflow --onlyId | grep -E "^[A-Za-z0-9]{16}$"); do
+              n8n publish:workflow --id="$id" > /dev/null 2>&1 || echo "No se pudo publicar un workflow"
+            done'
+
+      - name: Encender n8n
+        if: steps.preparar.outcome == 'success'
+        working-directory: repo
+        run: |
+          docker compose up -d 2> /dev/null
+          for _ in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:5678/healthz > /dev/null 2>&1 && { echo "n8n listo"; exit 0; }
+            sleep 5
+          done
+          echo "::error::n8n no respondió en 5 minutos"; exit 1
+
+      - name: Trabajar hasta las 12:00 (hora de Bogotá)
+        if: steps.preparar.outcome == 'success'
+        working-directory: repo
+        env:
+          MINUTOS: ${{ inputs.minutos }}
+        run: |
+          if [ -n "${MINUTOS:-}" ]; then fin=$(( $(date +%s) + MINUTOS * 60 ))
+          else fin=$(TZ="$ZONA" date -d "12:00" +%s); fi
+          while [ "$(date +%s)" -lt "$fin" ]; do
+            if ! docker compose ps --status running --quiet n8n | grep -q .; then
+              echo "::warning::n8n se detuvo: se vuelve a encender"; docker compose up -d 2> /dev/null
+            fi
+            sleep 60
+          done
+          echo "Fin de la ventana de trabajo."
+
+      - name: Apagar n8n y cifrar el estado
+        id: cifrar
+        if: always() && steps.preparar.outcome == 'success'
+        working-directory: repo
+        env:
+          CLAVE: ${{ secrets.N8N_ESTADO_CLAVE }}
+        run: |
+          set -euo pipefail
+          docker compose stop -t 60 n8n > /dev/null 2>&1 || true
+          git rev-parse HEAD | sudo tee n8n-data/.ultimo-commit > /dev/null
+          # Los binarios de ejecuciones viejas no hacen falta entre días
+          sudo rm -rf n8n-data/storage
+          sudo tar -czf - -C n8n-data . | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt \
+            -pass env:CLAVE -out ../estado.tgz.enc
+          rm -f .env
+
+      - name: Guardar el estado
+        if: always() && steps.cifrar.outcome == 'success'
+        uses: actions/cache/save@v5
+        with:
+          path: estado.tgz.enc
+          key: n8n-estado-${{ github.run_id }}
+
+      - name: Borrar estados viejos de la caché
+        if: always() && steps.cifrar.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache list -R "$GITHUB_REPOSITORY" --key n8n-estado- --sort created_at --order desc --json key -q '.[].key' \
+            | tail -n +4 | while read -r k; do gh cache delete -R "$GITHUB_REPOSITORY" "$k" > /dev/null; done
