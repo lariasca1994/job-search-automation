@@ -183,6 +183,11 @@ jobs:
         run: |
           set -euo pipefail
           docker compose stop -t 60 n8n > /dev/null 2>&1 || true
+          # Solo conteos (sin datos): cuántas ejecuciones de hoy terminaron bien y cuántas con error
+          resumen=$(sudo sqlite3 n8n-data/database.sqlite \
+            "SELECT status || ': ' || COUNT(*) FROM execution_entity WHERE startedAt >= datetime('now','-6 hours') GROUP BY status;" 2>/dev/null | paste -sd ',' - || true)
+          echo "Ejecuciones de esta ventana -> ${resumen:-ninguna guardada}"
+          if echo "$resumen" | grep -qE "(error|crashed): [1-9]"; then echo "::warning::Hubo ejecuciones con error: $resumen"; fi
           git rev-parse HEAD | sudo tee n8n-data/.ultimo-commit > /dev/null
           # Los binarios de ejecuciones viejas no hacen falta entre días
           sudo rm -rf n8n-data/storage
